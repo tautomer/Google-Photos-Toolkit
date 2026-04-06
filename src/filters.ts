@@ -5,10 +5,42 @@ import type Core from './gptk-core';
 
 export function fileNameFilter(mediaItems: MediaItem[], filter: Filter): MediaItem[] {
   log('Filtering by filename');
-  const regex = new RegExp(filter.fileNameRegex ?? '');
+
+  // Parse filename list if provided
+  const filenameSet = new Set<string>();
+  if (filter.filenameListText) {
+    const filenames = filter.filenameListText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    filenames.forEach((name) => filenameSet.add(name));
+    log(`Filename list contains ${filenameSet.size} filenames`);
+  }
+
+  // Prepare regex if provided
+  const hasRegex = Boolean(filter.fileNameRegex);
+  const regex = hasRegex ? new RegExp(filter.fileNameRegex ?? '') : null;
+
   let result = mediaItems;
-  if (filter.fileNameMatchType === 'include') result = mediaItems.filter((item) => regex.test(item.fileName ?? ''));
-  else if (filter.fileNameMatchType === 'exclude') result = mediaItems.filter((item) => !regex.test(item.fileName ?? ''));
+
+  if (filter.fileNameMatchType === 'include') {
+    // Include: match if (regex matches OR filename is in list)
+    result = mediaItems.filter((item) => {
+      const fileName = item.fileName ?? '';
+      const regexMatch = regex ? regex.test(fileName) : false;
+      const listMatch = filenameSet.size > 0 ? filenameSet.has(fileName) : false;
+      return regexMatch || listMatch;
+    });
+  } else if (filter.fileNameMatchType === 'exclude') {
+    // Exclude: keep if (regex doesn't match AND filename not in list)
+    result = mediaItems.filter((item) => {
+      const fileName = item.fileName ?? '';
+      const regexMatch = regex ? regex.test(fileName) : false;
+      const listMatch = filenameSet.size > 0 ? filenameSet.has(fileName) : false;
+      return !regexMatch && !listMatch;
+    });
+  }
+
   log(`Item count after filtering: ${result.length}`);
   return result;
 }

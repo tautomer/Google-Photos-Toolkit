@@ -163,13 +163,26 @@
           </div>
         </fieldset></details>
 
-        <details class="filename"><summary>Filename</summary><fieldset>
-          <label class="form-control"><legend>Regex:</legend><input name="fileNameRegex" value="" type="input" placeholder="e.g. \.png$"></label>
-          <div class="radio-group">
-            <label class="form-control"><input name="fileNameMatchType" value="include" type="radio" checked="checked"> Include</label>
-            <label class="form-control"><input name="fileNameMatchType" value="exclude" type="radio"> Exclude</label>
-          </div>
-        </fieldset></details>
+        <details class="filename"><summary>Filename</summary>
+          <fieldset>
+            <label class="form-control"><legend>Regex:</legend><input name="fileNameRegex" value="" type="input" placeholder="e.g. \.png$"></label>
+          </fieldset>
+          <fieldset>
+            <label class="form-control">
+              <legend>Or exact filenames (one per line):</legend>
+              <textarea name="filenameListText" rows="6" placeholder="IMG_1234.jpg&#10;DSC_5678.png&#10;video_001.mp4"></textarea>
+            </label>
+            <div style="margin-top: 4px; font-size: 11px; opacity: 0.7;">
+              Filename list works as OR with regex. If both are provided, items matching either will be included.
+            </div>
+          </fieldset>
+          <fieldset>
+            <div class="radio-group">
+              <label class="form-control"><input name="fileNameMatchType" value="include" type="radio" checked="checked"> Include</label>
+              <label class="form-control"><input name="fileNameMatchType" value="exclude" type="radio"> Exclude</label>
+            </div>
+          </fieldset>
+        </details>
 
         <details class="description"><summary>Description</summary><fieldset>
           <label class="form-control"><legend>Regex:</legend><input name="descriptionRegex" value="" type="input" placeholder="e.g. vacation"></label>
@@ -296,6 +309,7 @@
           <button type="button" id="unLock" title="Move out of Locked Folder">Unlock</button>
           <button type="button" id="copyDescFromOther" title="Copy captions from EXIF to description">Copy EXIF Desc</button>
           <button type="button" id="setDateFromFilename" title="Set photo date from filename (like exiftool)">Date from Name</button>
+          <button type="button" id="exportList" title="Export filtered list to CSV">Export List</button>
         </div>
         <div class="to-existing-container">
           <form id="toExistingAlbum" class="album-form" title="Add To Existing Album">
