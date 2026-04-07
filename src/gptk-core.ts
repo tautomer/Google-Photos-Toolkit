@@ -59,6 +59,7 @@ export default class Core {
       unFavorite: async (p) => this.apiUtils.unFavorite(p.mediaItems),
       copyDescFromOther: async (p) => this.apiUtils.copyDescriptionFromOther(p.mediaItems),
       setDateFromFilename: async (p) => this.apiUtils.setTimestampFromFilename(p.mediaItems),
+      exportList: async (p) => this.apiUtils.exportToCSV(p.mediaItems),
     };
   }
 
@@ -220,12 +221,12 @@ export default class Core {
     // Apply filters based on extended media info
     if (
       filteredItems.length &&
-      (filter.space ?? filter.quality ?? filter.lowerBoundarySize ?? filter.higherBoundarySize ?? filter.fileNameRegex ?? filter.descriptionRegex)
+      (filter.space ?? filter.quality ?? filter.lowerBoundarySize ?? filter.higherBoundarySize ?? filter.fileNameRegex ?? filter.filenameListText ?? filter.descriptionRegex)
     ) {
       filteredItems = await this.extendMediaItemsWithMediaInfo(filteredItems);
 
       const extendedFilters: Array<{ condition: boolean; method: () => MediaItem[] }> = [
-        { condition: !!filter.fileNameRegex, method: () => filters.fileNameFilter(filteredItems, filter) },
+        { condition: !!(filter.fileNameRegex || filter.filenameListText), method: () => filters.fileNameFilter(filteredItems, filter) },
         { condition: !!filter.descriptionRegex, method: () => filters.descriptionFilter(filteredItems, filter) },
         { condition: !!filter.space, method: () => filters.spaceFilter(filteredItems, filter) },
         { condition: !!filter.quality, method: () => filters.qualityFilter(filteredItems, filter) },

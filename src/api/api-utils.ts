@@ -574,4 +574,78 @@ export default class ApiUtils {
 
     log(`Successfully set dates for ${successCount} of ${itemsToUpdate.length} items`);
   }
+
+  /**
+   * Export media items to CSV file.
+   *
+   * Creates a CSV file with metadata for each item including filename, date,
+   * type, size, dimensions, favorite/archive status, and URL.
+   *
+   * @param mediaItems - Array of media items to export.
+   */
+  async exportToCSV(mediaItems: MediaItem[]): Promise<void> {
+    log(`Exporting ${mediaItems.length} items to CSV`);
+
+    if (mediaItems.length === 0) {
+      log('No items to export');
+      alert('No items to export');
+      return;
+    }
+
+    // Fetch full filename info
+    const mediaInfoData = await this.getBatchMediaInfoChunked(mediaItems);
+    const infoByKey = new Map(mediaInfoData.map((info) => [info.mediaKey, info]));
+
+    // Merge info into media items
+    const itemsWithInfo = mediaItems.map((item) => {
+      const info = infoByKey.get(item.mediaKey);
+      return {
+        ...item,
+        ...info,
+        fileName: info?.fileName ?? item.fileName ?? 'Unknown',
+      };
+    });
+
+    // Prepare CSV headers and rows
+    const headers = ['Filename', 'Created', 'Type', 'Size (bytes)', 'Width', 'Height', 'Favorite', 'Archived', 'Quality'];
+    const rows = itemsWithInfo.map((item) => [
+      item.fileName,
+      new Date(item.creationTimestamp).toISOString(),
+      item.duration ? 'Video' : 'Image',
+      item.size ?? '',
+      item.resWidth ?? '',
+      item.resHeight ?? '',
+      item.isFavorite ? 'Yes' : 'No',
+      item.isArchived ? 'Yes' : 'No',
+      item.isOriginalQuality === true ? 'Original' : item.isOriginalQuality === false ? 'Storage Saver' : '',
+    ]);
+
+    // Create CSV string
+    const csvContent = [
+      headers.map((h) => `"${h}"`).join(','),
+      ...rows.map((row) =>
+        row
+          .map((cell) => {
+            const str = String(cell ?? '');
+            return `"${str.replace(/"/g, '""')}"`;
+          })
+          .join(',')
+      ),
+    ].join('\n');
+
+    // Create blob and download
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    const timestamp = new Date().toISOString().slice(0, 10);
+
+    link.setAttribute('href', url);
+    link.setAttribute('download', `google-photos-${timestamp}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    log(`Successfully exported ${mediaItems.length} items to CSV`);
+  }
 }

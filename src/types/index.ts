@@ -299,6 +299,7 @@ export interface Filter {
   similarityThreshold?: string;
   imageHeight?: string;
   sortBySize?: string;
+  filenameListText?: string;
 }
 
 export type Source = 'library' | 'search' | 'trash' | 'lockedFolder' | 'favorites' | 'sharedLinks' | 'albums';
