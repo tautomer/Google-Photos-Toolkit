@@ -36,6 +36,215 @@ export interface ParsedDate {
 }
 
 /**
+ * Regex patterns for extracting dates from filenames.
+ * Ordered from most specific to least specific to avoid false positives.
+ */
+interface DatePattern {
+  regex: RegExp;
+  type: 'standard' | 'dot_no_seconds' | 'macos' | 'wows' | 'epoch_ms' | 'epoch_s' | 'date_only';
+}
+
+const FILENAME_DATE_PATTERNS: DatePattern[] = [
+  // 1. Standard: 20211116174529 or 2021-11-16_174529 or DJI_20220727_101628
+  { regex: /(\d{4})[-_]?(\d{2})[-_]?(\d{2})[-_ ]?(\d{2})(\d{2})(\d{2})/, type: 'standard' },
+  // 1.5. Fully Separated: Screenshot_2016-01-15-20-28-30_402030.jpg
+  { regex: /(\d{4})[-_](\d{2})[-_](\d{2})[-_](\d{2})[-_](\d{2})[-_](\d{2})/, type: 'standard' },
+  // 2. ReLive / Dot separated: 2020.04.19-11.30
+  { regex: /(\d{4})\.(\d{2})\.(\d{2})[-_](\d{2})\.(\d{2})/, type: 'dot_no_seconds' },
+  // 3. NVIDIA / Space separated
+  { regex: /(\d{4})\.(\d{2})\.(\d{2})\s-\s(\d{2})\.(\d{2})\.(\d{2})/, type: 'standard' },
+  // 4. macOS: "Screenshot 2023-05-15 at 2.30.45 PM"
+  { regex: /(\d{4})-(\d{2})-(\d{2})\s+at\s+(\d{1,2})\.(\d{2})\.(\d{2})\s+(AM|PM)/i, type: 'macos' },
+  // 5. Dashcam: 2023-05-15 14h 30m 45s
+  { regex: /(\d{4})-(\d{2})-(\d{2})\s(\d{2})h\s(\d{2})m\s(\d{2})s/, type: 'standard' },
+  // 6. WoWS style: shot-23.05.15_14.30.45
+  { regex: /shot-(\d{2})\.(\d{2})\.(\d{2})_(\d{2})\.(\d{2})\.(\d{2})/, type: 'wows' },
+  // 7. Epoch Milliseconds: 13-digit number starting with 1
+  { regex: /(1\d{12})/, type: 'epoch_ms' },
+  // 8. Epoch Seconds: 10-digit number starting with 1
+  { regex: /(1\d{9})/, type: 'epoch_s' },
+  // 9. Date only: 2023-05-15.jpg
+  { regex: /^(\d{4})-(\d{2})-(\d{2})\.[a-zA-Z0-9]+$/, type: 'date_only' },
+];
+
+/**
+ * Parse date using regex patterns (more precise than digit extraction).
+ */
+function tryParseWithPatterns(filename: string): ParsedDate | null {
+  const baseName = filename.replace(/^.*[\\/]/, '');
+
+  for (const pattern of FILENAME_DATE_PATTERNS) {
+    const match = baseName.match(pattern.regex);
+    if (!match) continue;
+
+    try {
+      let result: ParsedDate | null = null;
+
+      switch (pattern.type) {
+        case 'standard':
+          result = parseStandardFormat(match);
+          break;
+        case 'dot_no_seconds':
+          result = parseDotNoSecondsFormat(match);
+          break;
+        case 'macos':
+          result = parseMacOSFormat(match);
+          break;
+        case 'wows':
+          result = parseWoWSFormat(match);
+          break;
+        case 'epoch_ms':
+          result = parseEpochMs(match);
+          break;
+        case 'epoch_s':
+          result = parseEpochS(match);
+          break;
+        case 'date_only':
+          result = parseDateOnly(match);
+          break;
+      }
+
+      if (result) return result;
+    } catch (e) {
+      // Invalid date, continue to next pattern
+      continue;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Parse standard format: YYYY-MM-DD HH:MM:SS (with various separators).
+ */
+function parseStandardFormat(match: RegExpMatchArray): ParsedDate | null {
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const hour = parseInt(match[4], 10);
+  const minute = parseInt(match[5], 10);
+  const second = parseInt(match[6], 10);
+
+  if (!isValidDate(year, month, day, hour, minute, second)) return null;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  return { timestamp: date.getTime(), year, month, day, hour, minute, second };
+}
+
+/**
+ * Parse dot format without seconds: 2020.04.19-11.30
+ */
+function parseDotNoSecondsFormat(match: RegExpMatchArray): ParsedDate | null {
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const hour = parseInt(match[4], 10);
+  const minute = parseInt(match[5], 10);
+  const second = 0;
+
+  if (!isValidDate(year, month, day, hour, minute, second)) return null;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  return { timestamp: date.getTime(), year, month, day, hour, minute, second };
+}
+
+/**
+ * Parse macOS format with AM/PM: "2023-05-15 at 2.30.45 PM"
+ */
+function parseMacOSFormat(match: RegExpMatchArray): ParsedDate | null {
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  let hour = parseInt(match[4], 10);
+  const minute = parseInt(match[5], 10);
+  const second = parseInt(match[6], 10);
+  const ampm = match[7].toUpperCase();
+
+  // Convert 12-hour to 24-hour format
+  if (ampm === 'PM' && hour !== 12) {
+    hour += 12;
+  } else if (ampm === 'AM' && hour === 12) {
+    hour = 0;
+  }
+
+  if (!isValidDate(year, month, day, hour, minute, second)) return null;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  return { timestamp: date.getTime(), year, month, day, hour, minute, second };
+}
+
+/**
+ * Parse WoWS format: shot-23.05.15_14.30.45 (YY.MM.DD_HH.MM.SS)
+ */
+function parseWoWSFormat(match: RegExpMatchArray): ParsedDate | null {
+  // Assume 20xx for 2-digit year
+  const year = 2000 + parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const hour = parseInt(match[4], 10);
+  const minute = parseInt(match[5], 10);
+  const second = parseInt(match[6], 10);
+
+  if (!isValidDate(year, month, day, hour, minute, second)) return null;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  return { timestamp: date.getTime(), year, month, day, hour, minute, second };
+}
+
+/**
+ * Parse epoch milliseconds.
+ */
+function parseEpochMs(match: RegExpMatchArray): ParsedDate {
+  const timestamp = parseInt(match[1], 10);
+  const date = new Date(timestamp);
+
+  return {
+    timestamp,
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+    hour: date.getHours(),
+    minute: date.getMinutes(),
+    second: date.getSeconds(),
+  };
+}
+
+/**
+ * Parse epoch seconds.
+ */
+function parseEpochS(match: RegExpMatchArray): ParsedDate {
+  const timestamp = parseInt(match[1], 10) * 1000;
+  const date = new Date(timestamp);
+
+  return {
+    timestamp,
+    year: date.getFullYear(),
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+    hour: date.getHours(),
+    minute: date.getMinutes(),
+    second: date.getSeconds(),
+  };
+}
+
+/**
+ * Parse date-only format: 2023-05-15.jpg
+ */
+function parseDateOnly(match: RegExpMatchArray): ParsedDate | null {
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+  const hour = 0;
+  const minute = 0;
+  const second = 0;
+
+  if (!isValidDate(year, month, day, hour, minute, second)) return null;
+
+  const date = new Date(year, month - 1, day, hour, minute, second);
+  return { timestamp: date.getTime(), year, month, day, hour, minute, second };
+}
+
+/**
  * Extract all digit sequences from a string.
  * Returns an array of { value: string, index: number } objects.
  */
@@ -76,22 +285,26 @@ function isValidDate(year: number, month: number, day: number, hour: number, min
 }
 
 /**
- * Parse a date from a filename using exiftool's sequential digit extraction approach.
+ * Parse a date from a filename using pattern matching first, then fallback to digit extraction.
  *
  * The algorithm:
- * 1. Extract all digit sequences from the filename
- * 2. Find a 4-digit sequence that could be a valid year (1900-2100)
- * 3. Look for subsequent 2-digit sequences for month, day, hour, minute, second
- * 4. Validate the resulting date
+ * 1. Try specific regex patterns (handles special formats like macOS, epoch, etc.)
+ * 2. Fallback to exiftool's sequential digit extraction approach:
+ *    a. Extract all digit sequences from the filename
+ *    b. Find a 4-digit sequence that could be a valid year (1900-2100)
+ *    c. Look for subsequent 2-digit sequences for month, day, hour, minute, second
+ *    d. Validate the resulting date
  *
  * @param filename - The filename to parse (can include path and extension)
  * @returns ParsedDate object if a valid date was found, null otherwise
  */
 export function parseDateFromFilename(filename: string): ParsedDate | null {
-  // Extract just the filename without path
-  const baseName = filename.replace(/^.*[\\/]/, '');
+  // First, try specific regex patterns (more precise)
+  const patternResult = tryParseWithPatterns(filename);
+  if (patternResult) return patternResult;
 
-  // Extract all digit sequences
+  // Fallback to generic digit extraction (catches edge cases)
+  const baseName = filename.replace(/^.*[\\/]/, '');
   const sequences = extractDigitSequences(baseName);
 
   if (sequences.length === 0) return null;
