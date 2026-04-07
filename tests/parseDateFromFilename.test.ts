@@ -878,6 +878,189 @@ describe('parseDateFromFilename', () => {
       expect(result).toBeNull();
     });
   });
+
+  describe('Enhanced pattern matching (from Python regex patterns)', () => {
+    describe('macOS format with proper AM/PM conversion', () => {
+      it('parses macOS PM time correctly (2 PM → 14:00)', () => {
+        const result = parseDateFromFilename('Screenshot 2023-05-15 at 2.30.45 PM.png');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
+        expect(result!.month).toBe(5);
+        expect(result!.day).toBe(15);
+        expect(result!.hour).toBe(14); // 2 PM = 14:00
+        expect(result!.minute).toBe(30);
+        expect(result!.second).toBe(45);
+      });
+
+      it('parses macOS AM time correctly', () => {
+        const result = parseDateFromFilename('Screenshot 2023-05-15 at 9.15.30 AM.png');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
+        expect(result!.hour).toBe(9);
+        expect(result!.minute).toBe(15);
+        expect(result!.second).toBe(30);
+      });
+
+      it('parses macOS 12 PM as noon (12:00)', () => {
+        const result = parseDateFromFilename('Screenshot 2023-05-15 at 12.00.00 PM.png');
+        expect(result).not.toBeNull();
+        expect(result!.hour).toBe(12);
+      });
+
+      it('parses macOS 12 AM as midnight (0:00)', () => {
+        const result = parseDateFromFilename('Screenshot 2023-05-15 at 12.30.00 AM.png');
+        expect(result).not.toBeNull();
+        expect(result!.hour).toBe(0);
+        expect(result!.minute).toBe(30);
+      });
+
+      it('parses macOS 11 PM correctly', () => {
+        const result = parseDateFromFilename('Screenshot 2023-05-15 at 11.59.59 PM.png');
+        expect(result).not.toBeNull();
+        expect(result!.hour).toBe(23);
+        expect(result!.minute).toBe(59);
+        expect(result!.second).toBe(59);
+      });
+    });
+
+    describe('Dot-separated format (ReLive)', () => {
+      it('parses ReLive format without seconds', () => {
+        const result = parseDateFromFilename('ReLive_2020.04.19-11.30.mp4');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2020);
+        expect(result!.month).toBe(4);
+        expect(result!.day).toBe(19);
+        expect(result!.hour).toBe(11);
+        expect(result!.minute).toBe(30);
+        expect(result!.second).toBe(0);
+      });
+
+      it('parses dot-separated date with underscore before time', () => {
+        const result = parseDateFromFilename('2021.08.25_09.45.jpg');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2021);
+        expect(result!.month).toBe(8);
+        expect(result!.day).toBe(25);
+        expect(result!.hour).toBe(9);
+        expect(result!.minute).toBe(45);
+      });
+    });
+
+    describe('NVIDIA format (space separated with dots)', () => {
+      it('parses NVIDIA ShadowPlay format', () => {
+        const result = parseDateFromFilename('Gameplay 2022.07.15 - 18.45.30.mp4');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2022);
+        expect(result!.month).toBe(7);
+        expect(result!.day).toBe(15);
+        expect(result!.hour).toBe(18);
+        expect(result!.minute).toBe(45);
+        expect(result!.second).toBe(30);
+      });
+    });
+
+    describe('Dashcam format (with h m s)', () => {
+      it('parses dashcam format with h/m/s notation', () => {
+        const result = parseDateFromFilename('dashcam_2023-05-15 14h 30m 22s.mp4');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
+        expect(result!.month).toBe(5);
+        expect(result!.day).toBe(15);
+        expect(result!.hour).toBe(14);
+        expect(result!.minute).toBe(30);
+        expect(result!.second).toBe(22);
+      });
+
+      it('parses dashcam format from fix_metadata.py example', () => {
+        const result = parseDateFromFilename('2022-12-25 09h 15m 45s.mp4');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2022);
+        expect(result!.month).toBe(12);
+        expect(result!.day).toBe(25);
+        expect(result!.hour).toBe(9);
+        expect(result!.minute).toBe(15);
+        expect(result!.second).toBe(45);
+      });
+    });
+
+    describe('WoWS (World of Warships) format', () => {
+      it('parses WoWS screenshot format (YY.MM.DD_HH.MM.SS)', () => {
+        const result = parseDateFromFilename('shot-23.05.15_14.30.45.jpg');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
+        expect(result!.month).toBe(5);
+        expect(result!.day).toBe(15);
+        expect(result!.hour).toBe(14);
+        expect(result!.minute).toBe(30);
+        expect(result!.second).toBe(45);
+      });
+
+      it('parses WoWS format with 2-digit year', () => {
+        const result = parseDateFromFilename('shot-21.12.31_23.59.00.png');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2021);
+        expect(result!.month).toBe(12);
+        expect(result!.day).toBe(31);
+        expect(result!.hour).toBe(23);
+        expect(result!.minute).toBe(59);
+      });
+    });
+
+    describe('Epoch timestamps', () => {
+      it('parses epoch milliseconds (13 digits)', () => {
+        const result = parseDateFromFilename('photo_1684155022123.jpg');
+        expect(result).not.toBeNull();
+        // 1684155022123 = Mon May 15 2023 14:30:22.123 GMT
+        const date = new Date(1684155022123);
+        expect(result!.year).toBe(date.getFullYear());
+        expect(result!.month).toBe(date.getMonth() + 1);
+        expect(result!.day).toBe(date.getDate());
+        expect(result!.hour).toBe(date.getHours());
+        expect(result!.minute).toBe(date.getMinutes());
+        expect(result!.second).toBe(date.getSeconds());
+      });
+
+      it('parses epoch seconds (10 digits)', () => {
+        const result = parseDateFromFilename('image_1684155022.jpg');
+        expect(result).not.toBeNull();
+        // 1684155022 = Mon May 15 2023 14:30:22 GMT
+        const date = new Date(1684155022 * 1000);
+        expect(result!.year).toBe(date.getFullYear());
+        expect(result!.month).toBe(date.getMonth() + 1);
+        expect(result!.day).toBe(date.getDate());
+        expect(result!.hour).toBe(date.getHours());
+        expect(result!.minute).toBe(date.getMinutes());
+        expect(result!.second).toBe(date.getSeconds());
+      });
+
+      it('does not parse non-epoch 10-digit number', () => {
+        // Should not match timestamps that don't start with 1
+        const result = parseDateFromFilename('invoice_9999999999.pdf');
+        expect(result).toBeNull();
+      });
+    });
+
+    describe('Date-only format (precise match)', () => {
+      it('parses date-only filename with extension', () => {
+        const result = parseDateFromFilename('2023-05-15.jpg');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
+        expect(result!.month).toBe(5);
+        expect(result!.day).toBe(15);
+        expect(result!.hour).toBe(0);
+        expect(result!.minute).toBe(0);
+        expect(result!.second).toBe(0);
+      });
+
+      it('parses date-only with various extensions', () => {
+        const result = parseDateFromFilename('2022-12-25.png');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2022);
+        expect(result!.month).toBe(12);
+        expect(result!.day).toBe(25);
+      });
+    });
+  });
 });
 
 describe('formatParsedDate', () => {
