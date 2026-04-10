@@ -59,10 +59,10 @@ const FILENAME_DATE_PATTERNS: DatePattern[] = [
   { regex: /(\d{4})-(\d{2})-(\d{2})\s(\d{2})h\s(\d{2})m\s(\d{2})s/, type: 'standard' },
   // 6. WoWS style: shot-23.05.15_14.30.45
   { regex: /shot-(\d{2})\.(\d{2})\.(\d{2})_(\d{2})\.(\d{2})\.(\d{2})/, type: 'wows' },
-  // 7. Epoch Milliseconds: 13-digit number starting with 1
-  { regex: /(1\d{12})/, type: 'epoch_ms' },
-  // 8. Epoch Seconds: 10-digit number starting with 1
-  { regex: /(1\d{9})/, type: 'epoch_s' },
+  // 7. Epoch Milliseconds: 13-digit number (lookaround to avoid partial matches, allow separators)
+  { regex: /(?:^|[^0-9])(\d{13})(?:[^0-9]|$)/, type: 'epoch_ms' },
+  // 8. Epoch Seconds: 10-digit number (lookaround to avoid partial matches, allow separators)
+  { regex: /(?:^|[^0-9])(\d{10})(?:[^0-9]|$)/, type: 'epoch_s' },
   // 9. Date only: 2023-05-15.jpg
   { regex: /^(\d{4})-(\d{2})-(\d{2})\.[a-zA-Z0-9]+$/, type: 'date_only' },
 ];
@@ -193,14 +193,25 @@ function parseWoWSFormat(match: RegExpMatchArray): ParsedDate | null {
 
 /**
  * Parse epoch milliseconds.
+ * Validates that the timestamp results in a reasonable date (1970-2038).
+ * Using 2038 as the upper limit reduces false positives while covering all practical use cases.
  */
-function parseEpochMs(match: RegExpMatchArray): ParsedDate {
+function parseEpochMs(match: RegExpMatchArray): ParsedDate | null {
   const timestamp = parseInt(match[1], 10);
   const date = new Date(timestamp);
 
+  // Validate: check if it's a reasonable date
+  // Unix epoch starts 1970-01-01
+  // Upper limit: 2038-01-19 (32-bit timestamp limit) - practical and avoids false positives
+  const year = date.getFullYear();
+  if (year < 1970 || year > 2038) return null;
+
+  // Additional sanity check: make sure the date is valid
+  if (isNaN(date.getTime())) return null;
+
   return {
     timestamp,
-    year: date.getFullYear(),
+    year,
     month: date.getMonth() + 1,
     day: date.getDate(),
     hour: date.getHours(),
@@ -211,14 +222,25 @@ function parseEpochMs(match: RegExpMatchArray): ParsedDate {
 
 /**
  * Parse epoch seconds.
+ * Validates that the timestamp results in a reasonable date (1970-2038).
+ * Using 2038 as the upper limit reduces false positives while covering all practical use cases.
  */
-function parseEpochS(match: RegExpMatchArray): ParsedDate {
+function parseEpochS(match: RegExpMatchArray): ParsedDate | null {
   const timestamp = parseInt(match[1], 10) * 1000;
   const date = new Date(timestamp);
 
+  // Validate: check if it's a reasonable date
+  // Unix epoch starts 1970-01-01
+  // Upper limit: 2038-01-19 (32-bit timestamp limit) - practical and avoids false positives
+  const year = date.getFullYear();
+  if (year < 1970 || year > 2038) return null;
+
+  // Additional sanity check: make sure the date is valid
+  if (isNaN(date.getTime())) return null;
+
   return {
     timestamp,
-    year: date.getFullYear(),
+    year,
     month: date.getMonth() + 1,
     day: date.getDate(),
     hour: date.getHours(),
