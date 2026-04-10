@@ -1033,10 +1033,85 @@ describe('parseDateFromFilename', () => {
         expect(result!.second).toBe(date.getSeconds());
       });
 
-      it('does not parse non-epoch 10-digit number', () => {
-        // Should not match timestamps that don't start with 1
-        const result = parseDateFromFilename('invoice_9999999999.pdf');
+      it('parses epoch timestamp from 2030 (within range)', () => {
+        // 1909267200000 = 2030-07-01 12:00:00 GMT (mid-year to avoid timezone issues)
+        const result = parseDateFromFilename('backup_1909267200000.tar');
+        expect(result).not.toBeNull();
+        const date = new Date(1909267200000);
+        expect(result!.year).toBe(date.getFullYear());
+        expect(result!.year).toBe(2030);
+      });
+
+      it('parses epoch milliseconds from 2038 (upper limit)', () => {
+        // 2147483647000 = 2038-01-19 03:14:07 GMT (32-bit timestamp limit)
+        const result = parseDateFromFilename('file_2147483647000.log');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2038);
+        expect(result!.month).toBe(1);
+      });
+
+      it('rejects epoch from 2040 (beyond practical range)', () => {
+        // 2211555555000 = 2040-02-02 11:12:35 GMT - beyond 2038 limit
+        const result = parseDateFromFilename('backup_2211555555000.tar');
         expect(result).toBeNull();
+      });
+
+      it('rejects epoch seconds from 2050 (beyond practical range)', () => {
+        // 2524608000 = 2050-01-01 00:00:00 GMT - beyond 2038 limit
+        const result = parseDateFromFilename('file_2524608000.log');
+        expect(result).toBeNull();
+      });
+
+      it('rejects epoch milliseconds before 1970', () => {
+        // Negative or very small timestamps should be rejected
+        const result = parseDateFromFilename('photo_0000000000001.jpg');
+        expect(result).toBeNull();
+      });
+
+      it('rejects epoch seconds before 1970', () => {
+        // Timestamps before Unix epoch
+        const result = parseDateFromFilename('file_0000000001.txt');
+        expect(result).toBeNull();
+      });
+
+      it('rejects epoch milliseconds after 2038', () => {
+        // 4102444800000 = 2100-01-01 00:00:00 GMT
+        // Anything after 2038 should be rejected
+        const result = parseDateFromFilename('file_9999999999999.dat');
+        expect(result).toBeNull();
+      });
+
+      it('rejects epoch seconds after 2038', () => {
+        // 4102444800 = 2100-01-01 00:00:00 GMT
+        // Anything after 2038 should be rejected
+        const result = parseDateFromFilename('file_9999999999.dat');
+        expect(result).toBeNull();
+      });
+
+      it('does not parse phone numbers (10 digits)', () => {
+        // Phone numbers shouldn't be parsed as epoch
+        const result = parseDateFromFilename('contact_5551234567.vcf');
+        expect(result).toBeNull();
+      });
+
+      it('does not parse credit card numbers (13 digits)', () => {
+        // Credit card numbers shouldn't be parsed as epoch
+        const result = parseDateFromFilename('card_4111111111111.txt');
+        expect(result).toBeNull();
+      });
+
+      it('does not parse partial numbers from longer sequences', () => {
+        // The word boundary should prevent matching parts of longer numbers
+        const result = parseDateFromFilename('id_123456789012345.txt');
+        // This is 15 digits, should not match 10 or 13-digit patterns
+        expect(result).toBeNull();
+      });
+
+      it('parses epoch with underscore separators', () => {
+        // Word boundaries should work with underscores
+        const result = parseDateFromFilename('backup_1684155022_full.tar.gz');
+        expect(result).not.toBeNull();
+        expect(result!.year).toBe(2023);
       });
     });
 
